@@ -1,0 +1,66 @@
+services:
+  cyclevpn:
+    build:
+      context: .
+    init: true
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      VPN_CONFIG_DIR: /app/openvpn
+      VPN_TEMP_DIRECTORY: /run/cyclevpn
+      HEALTHCHECK_FILE: /run/cyclevpn/healthy
+      LOG_FILE: ""
+    entrypoint: ["/bin/sh", "/usr/local/bin/cyclevpn-entrypoint"]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /run:rw,noexec,nosuid,size=16m
+      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+    volumes:
+      - ./openvpn:/app/openvpn:ro
+      - ./config.json:/app/config.json:ro
+      - ./docker/entrypoint.sh:/usr/local/bin/cyclevpn-entrypoint:ro
+    ports:
+      - "127.0.0.1:${TRANSMISSION_RPC_PORT:-9091}:9091"
+      - "${TRANSMISSION_PEER_PORT:-51413}:${TRANSMISSION_PEER_PORT:-51413}/tcp"
+      - "${TRANSMISSION_PEER_PORT:-51413}:${TRANSMISSION_PEER_PORT:-51413}/udp"
+    healthcheck:
+      test: ["CMD", "test", "-f", "/run/cyclevpn/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+    stop_grace_period: 20s
+
+  transmission:
+    image: lscr.io/linuxserver/transmission:latest
+    restart: unless-stopped
+    depends_on:
+      cyclevpn:
+        condition: service_healthy
+    network_mode: service:cyclevpn
+    entrypoint: ["/bin/sh", "/usr/local/bin/cyclevpn-entrypoint"]
+    command: ["/init"]
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Paris}
+      USER: ${TRANSMISSION_RPC_USERNAME:-}
+      PASS: ${TRANSMISSION_RPC_PASSWORD:-}
+      PEERPORT: ${TRANSMISSION_PEER_PORT:-51413}
+      VPN_DNS_SERVER: ${VPN_DNS_SERVER:-1.1.1.1}
+    volumes:
+      - transmission-config:/config
+      - transmission-downloads:/downloads
+      - transmission-watch:/watch
+      - ./docker/entrypoint.sh:/usr/local/bin/cyclevpn-entrypoint:ro
+
+volumes:
+  transmission-config:
+  transmission-downloads:
+  transmission-watch:

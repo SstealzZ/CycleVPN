@@ -1,18 +1,14 @@
 {
   "network": {
-    "connection_timeout": 15,
     "vpn_establish_wait": 20,
     "ip_check_retries": 3,
-    "ip_check_timeout": 8
+    "ip_check_timeout": 8,
+    "healthcheck_interval": 30,
+    "failure_retry_delay": 60
   },
   "session": {
     "cooldown_seconds": 3600,
-    "max_connection_failures": 3,
-    "kill_switch_enabled": true
-  },
-  "services": {
-    "transmission_service": "transmission",
-    "openvpn_service": "openvpn"
+    "max_connection_failures": 3
   },
   "paths": {
     "ovpn_directory": "./openvpn",
@@ -26,8 +22,6 @@
     "format": "{time:YYYY-MM-DD HH:mm:ss} | {level} | {message}"
   },
   "security": {
-    "clear_credentials_on_exit": true,
-    "secure_temp_files": true,
     "verify_ip_change": true
   }
-} 
+}

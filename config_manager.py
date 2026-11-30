@@ -1,185 +1,145 @@
 import json
 import os
 from pathlib import Path
+
 from loguru import logger
 
 
 class ConfigManager:
-    """
-    Manages configuration loading and validation for CycleVPN.
-    
-    This class handles reading configuration from JSON files and provides
-    validated access to configuration parameters.
-    """
-    
-    def __init__(self, config_path: str = "config.json"):
-        """
-        Initialize the configuration manager.
-        
-        Args:
-            config_path: Path to the configuration file
-        """
+    """Load the JSON configuration and apply environment overrides."""
+
+    def __init__(self, config_path: str | Path = "config.json"):
         self.config_path = Path(config_path)
-        self.config_data = {}
+        self.config_data: dict = {}
         self.load_configuration()
-    
+
     def load_configuration(self):
-        """
-        Load configuration from the JSON file.
-        
-        Raises:
-            FileNotFoundError: If configuration file doesn't exist
-            json.JSONDecodeError: If configuration file is malformed
-        """
         try:
-            with open(self.config_path, 'r', encoding='utf-8') as file:
+            with self.config_path.open("r", encoding="utf-8") as file:
                 self.config_data = json.load(file)
-            self.validate_configuration()
-            logger.info(f"Configuration loaded from {self.config_path}")
         except FileNotFoundError:
-            logger.error(f"Configuration file not found: {self.config_path}")
+            logger.info(f"Configuration file not found, creating {self.config_path}")
             self.create_default_configuration()
-        except json.JSONDecodeError as e:
-            logger.error(f"Invalid JSON in configuration file: {e}")
+            return
+        except json.JSONDecodeError as exc:
+            logger.error(f"Invalid JSON in configuration file: {exc}")
             raise
-    
+
+        self._apply_environment_overrides()
+        self.validate_configuration()
+        logger.info(f"Configuration loaded from {self.config_path}")
+
     def create_default_configuration(self):
-        """
-        Create a default configuration file if none exists.
-        """
-        default_config = {
+        self.config_data = {
             "network": {
-                "connection_timeout": 10,
-                "vpn_establish_wait": 5,
+                "vpn_establish_wait": 20,
                 "ip_check_retries": 3,
-                "ip_check_timeout": 5
+                "ip_check_timeout": 8,
+                "healthcheck_interval": 30,
+                "failure_retry_delay": 60,
             },
             "session": {
-                "cooldown_seconds": 20,
+                "cooldown_seconds": 3600,
                 "max_connection_failures": 3,
-                "kill_switch_enabled": True
-            },
-            "services": {
-                "transmission_service": "transmission",
-                "openvpn_service": "openvpn"
             },
             "paths": {
                 "ovpn_directory": "./openvpn",
                 "log_file": "cyclevpn.log",
-                "temp_directory": "/tmp"
+                "temp_directory": "/tmp",
             },
             "logging": {
                 "level": "INFO",
                 "rotation": "10 MB",
                 "retention": "7 days",
-                "format": "{time:YYYY-MM-DD HH:mm:ss} | {level} | {message}"
+                "format": "{time:YYYY-MM-DD HH:mm:ss} | {level} | {message}",
             },
             "security": {
-                "clear_credentials_on_exit": True,
-                "secure_temp_files": True,
-                "verify_ip_change": True
-            }
+                "verify_ip_change": True,
+            },
         }
-        
-        with open(self.config_path, 'w', encoding='utf-8') as file:
-            json.dump(default_config, file, indent=2)
-        
-        self.config_data = default_config
+        self._apply_environment_overrides()
+        self.validate_configuration()
+
+        with self.config_path.open("w", encoding="utf-8") as file:
+            json.dump(self.config_data, file, indent=2)
+            file.write("\n")
+
         logger.info(f"Default configuration created at {self.config_path}")
-    
+
+    def _apply_environment_overrides(self):
+        integer_settings = {
+            "VPN_ROTATION_INTERVAL": ("session", "cooldown_seconds", 1),
+            "VPN_MAX_CONNECTION_FAILURES": ("session", "max_connection_failures", 1),
+            "VPN_ESTABLISH_WAIT": ("network", "vpn_establish_wait", 1),
+            "VPN_HEALTHCHECK_INTERVAL": ("network", "healthcheck_interval", 1),
+            "VPN_FAILURE_RETRY_DELAY": ("network", "failure_retry_delay", 1),
+            "IP_CHECK_RETRIES": ("network", "ip_check_retries", 1),
+            "IP_CHECK_TIMEOUT": ("network", "ip_check_timeout", 1),
+        }
+        for name, (section, key, minimum) in integer_settings.items():
+            raw_value = os.getenv(name)
+            if raw_value is None:
+                continue
+            try:
+                value = int(raw_value)
+            except ValueError as exc:
+                raise ValueError(f"{name} must be an integer") from exc
+            if value < minimum:
+                raise ValueError(f"{name} must be greater than or equal to {minimum}")
+            self.config_data[section][key] = value
+
+        path_settings = {
+            "VPN_CONFIG_DIR": "ovpn_directory",
+            "VPN_TEMP_DIRECTORY": "temp_directory",
+            "LOG_FILE": "log_file",
+        }
+        for name, key in path_settings.items():
+            value = os.getenv(name)
+            if value is not None:
+                self.config_data["paths"][key] = value
+
+        log_level = os.getenv("LOG_LEVEL")
+        if log_level:
+            self.config_data["logging"]["level"] = log_level.upper()
+
+        verify_ip_change = os.getenv("VPN_VERIFY_IP_CHANGE")
+        if verify_ip_change is not None:
+            normalized = verify_ip_change.strip().lower()
+            if normalized not in {"1", "true", "yes", "on", "0", "false", "no", "off"}:
+                raise ValueError("VPN_VERIFY_IP_CHANGE must be a boolean")
+            self.config_data["security"]["verify_ip_change"] = normalized in {
+                "1", "true", "yes", "on",
+            }
+
     def validate_configuration(self):
-        """
-        Validate that all required configuration sections exist.
-        
-        Raises:
-            ValueError: If required configuration sections are missing
-        """
-        required_sections = ['network', 'session', 'services', 'paths', 'logging', 'security']
-        
+        required_sections = ["network", "session", "paths", "logging", "security"]
         for section in required_sections:
             if section not in self.config_data:
                 raise ValueError(f"Missing required configuration section: {section}")
-        
         self.ensure_directories_exist()
-    
+
     def ensure_directories_exist(self):
-        """
-        Create necessary directories if they don't exist.
-        """
-        ovpn_dir = Path(self.config_data['paths']['ovpn_directory'])
-        temp_dir = Path(self.config_data['paths']['temp_directory'])
-        
-        ovpn_dir.mkdir(parents=True, exist_ok=True)
-        temp_dir.mkdir(parents=True, exist_ok=True)
-    
+        Path(self.config_data["paths"]["ovpn_directory"]).mkdir(parents=True, exist_ok=True)
+        Path(self.config_data["paths"]["temp_directory"]).mkdir(parents=True, exist_ok=True)
+
+        log_file = self.config_data["paths"]["log_file"]
+        if log_file:
+            Path(log_file).parent.mkdir(parents=True, exist_ok=True)
+
     def get_network_config(self) -> dict:
-        """
-        Get network configuration parameters.
-        
-        Returns:
-            Dictionary containing network configuration
-        """
-        return self.config_data['network']
-    
+        return self.config_data["network"]
+
     def get_session_config(self) -> dict:
-        """
-        Get session configuration parameters.
-        
-        Returns:
-            Dictionary containing session configuration
-        """
-        return self.config_data['session']
-    
-    def get_services_config(self) -> dict:
-        """
-        Get services configuration parameters.
-        
-        Returns:
-            Dictionary containing services configuration
-        """
-        return self.config_data['services']
-    
+        return self.config_data["session"]
+
     def get_paths_config(self) -> dict:
-        """
-        Get paths configuration parameters.
-        
-        Returns:
-            Dictionary containing paths configuration
-        """
-        return self.config_data['paths']
-    
+        return self.config_data["paths"]
+
     def get_logging_config(self) -> dict:
-        """
-        Get logging configuration parameters.
-        
-        Returns:
-            Dictionary containing logging configuration
-        """
-        return self.config_data['logging']
-    
+        return self.config_data["logging"]
+
     def get_security_config(self) -> dict:
-        """
-        Get security configuration parameters.
-        
-        Returns:
-            Dictionary containing security configuration
-        """
-        return self.config_data['security']
-    
+        return self.config_data["security"]
+
     def get_cooldown_seconds(self) -> int:
-        """
-        Get the cooldown duration in seconds.
-        
-        Returns:
-            Cooldown duration in seconds
-        """
-        return self.config_data['session']['cooldown_seconds']
-    
-    def is_kill_switch_enabled(self) -> bool:
-        """
-        Check if the kill switch is enabled.
-        
-        Returns:
-            True if kill switch is enabled, False otherwise
-        """
-        return self.config_data['session']['kill_switch_enabled'] 
+        return self.config_data["session"]["cooldown_seconds"]
