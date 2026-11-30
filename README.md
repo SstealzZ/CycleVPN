@@ -62,16 +62,49 @@ Ne pas commiter `.env`. Les variables d’environnement sont pratiques pour Comp
 
 ### Variables Transmission
 
-| Variable | Défaut | Rôle |
+Les chemins sont internes au conteneur. Les valeurs sont fusionnées avec `/config/settings.json` avant le démarrage de Transmission ; les autres réglages déjà présents sont conservés.
+
+| Variable | Défaut | Clé Transmission |
 |---|---:|---|
-| `TZ` | `Europe/Paris` | Fuseau horaire |
-| `PUID`, `PGID` | `1000` | Propriétaire des fichiers de Transmission |
+| `TZ` | `Europe/Paris` | Fuseau horaire LinuxServer |
+| `PUID`, `PGID` | `1000` | Propriétaire des fichiers |
+| `TRANSMISSION_DOWNLOAD_DIR` | `/downloads/complete` | `download-dir` |
+| `TRANSMISSION_INCOMPLETE_DIR` | `/downloads/incomplete` | `incomplete-dir` |
+| `TRANSMISSION_INCOMPLETE_ENABLED` | `true` | `incomplete-dir-enabled` |
+| `TRANSMISSION_WATCH_DIR` | `/watch` | `watch-dir` |
+| `TRANSMISSION_WATCH_ENABLED` | `true` | `watch-dir-enabled` |
+| `TRANSMISSION_RATIO_LIMIT` | `2.0` | `ratio-limit` |
+| `TRANSMISSION_RATIO_LIMIT_ENABLED` | `false` | `ratio-limit-enabled` |
+| `TRANSMISSION_DOWNLOAD_SPEED_KB_S` | `0` | `speed-limit-down`, en Kio/s |
+| `TRANSMISSION_DOWNLOAD_SPEED_ENABLED` | `false` | `speed-limit-down-enabled` |
+| `TRANSMISSION_UPLOAD_SPEED_KB_S` | `0` | `speed-limit-up`, en Kio/s |
+| `TRANSMISSION_UPLOAD_SPEED_ENABLED` | `false` | `speed-limit-up-enabled` |
+| `TRANSMISSION_MAX_PEERS_GLOBAL` | `200` | `peer-limit-global` |
+| `TRANSMISSION_MAX_PEERS_PER_TORRENT` | `50` | `peer-limit-per-torrent` |
+| `TRANSMISSION_PORT_FORWARDING_ENABLED` | `false` | `port-forwarding-enabled` |
+| `TRANSMISSION_DHT_ENABLED` | `true` | `dht-enabled` |
+| `TRANSMISSION_PEX_ENABLED` | `true` | `pex-enabled` |
+| `TRANSMISSION_LPD_ENABLED` | `false` | `lpd-enabled` |
 | `TRANSMISSION_RPC_USERNAME` | vide | Utilisateur de l’interface Web |
 | `TRANSMISSION_RPC_PASSWORD` | vide | Mot de passe de l’interface Web |
 | `TRANSMISSION_RPC_PORT` | `9091` | Port hôte de l’interface Web |
 | `TRANSMISSION_PEER_PORT` | `51413` | Port entrant TCP et UDP |
 
 `PUID` ne doit valoir ni `0` ni l’UID du compte `openvpn` (`999` dans l’image actuelle). CycleVPN refuse ces valeurs, qui permettraient sinon à Transmission d’utiliser les exceptions réservées au handshake OpenVPN.
+
+Pour toute autre clé de `settings.json`, utiliser un objet JSON sur une seule ligne. Ces valeurs sont appliquées en dernier et peuvent donc remplacer un réglage ci-dessus :
+
+```dotenv
+TRANSMISSION_EXTRA_SETTINGS='{"alt-speed-enabled":false,"queue-stalled-enabled":true,"queue-stalled-minutes":30}'
+```
+
+Après modification de `.env`, recréer les deux services pour que Transmission ne réécrive pas ensuite l’ancienne configuration :
+
+```bash
+docker compose up -d --force-recreate cyclevpn transmission
+```
+
+Les modifications faites directement dans l’interface Web peuvent être remplacées au prochain redémarrage par les valeurs de `.env`.
 
 L’interface Web n’est exposée que sur `127.0.0.1`. Pour l’exposer à d’autres machines, modifier délibérément le binding dans `docker-compose.yml` et configurer des identifiants RPC forts.
 
@@ -167,6 +200,7 @@ CycleVPN/
 ├── config_manager.py
 ├── logger_manager.py
 ├── kill_switch.py
+├── transmission_config.py
 ├── vpn_manager.py
 ├── config.json
 ├── openvpn/

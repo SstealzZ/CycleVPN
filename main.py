@@ -6,6 +6,7 @@ from colorama import Fore, init
 from config_manager import ConfigManager
 from kill_switch import KillSwitch
 from logger_manager import LoggerManager
+from transmission_config import TransmissionConfigManager
 from vpn_manager import VPNManager
 
 
@@ -17,6 +18,8 @@ class CycleVPNApplication:
         try:
             self.config_manager = ConfigManager()
             self.logger_manager = LoggerManager(self.config_manager)
+            self.transmission_config = TransmissionConfigManager(self.logger_manager)
+            self.transmission_config.write_settings()
             self.kill_switch = KillSwitch(self.config_manager, self.logger_manager)
             self.vpn_manager = VPNManager(
                 self.config_manager,

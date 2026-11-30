@@ -18,7 +18,7 @@ COPY --from=uv /uv /uvx /bin/
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --locked --no-dev --no-cache
 
-COPY main.py config_manager.py logger_manager.py kill_switch.py vpn_manager.py ./
+COPY main.py config_manager.py logger_manager.py kill_switch.py vpn_manager.py transmission_config.py ./
 COPY config.json ./
 COPY openvpn ./openvpn
 

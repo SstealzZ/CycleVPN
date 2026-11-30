@@ -11,6 +11,7 @@ services:
       VPN_TEMP_DIRECTORY: /run/cyclevpn
       HEALTHCHECK_FILE: /run/cyclevpn/healthy
       LOG_FILE: ""
+      TRANSMISSION_CONFIG_DIR: /transmission-config
     entrypoint: ["/bin/sh", "/usr/local/bin/cyclevpn-entrypoint"]
     devices:
       - /dev/net/tun:/dev/net/tun
@@ -25,6 +26,7 @@ services:
       - ./openvpn:/app/openvpn:ro
       - ./config.json:/app/config.json:ro
       - ./docker/entrypoint.sh:/usr/local/bin/cyclevpn-entrypoint:ro
+      - transmission-config:/transmission-config
     ports:
       - "127.0.0.1:${TRANSMISSION_RPC_PORT:-9091}:9091"
       - "${TRANSMISSION_PEER_PORT:-51413}:${TRANSMISSION_PEER_PORT:-51413}/tcp"
